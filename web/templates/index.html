@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Edge Vision Demo</title>
+<style>
+  :root { --bg:#0f1216; --card:#171b21; --line:#262c35; --text:#e7ebf0; --muted:#9aa4b2; --accent:#ffb020; --ok:#3ecf8e; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:15px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif; }
+  main { max-width: 1040px; margin: 0 auto; padding: 28px 16px 60px; }
+  h1 { font-size: 24px; margin: 0 0 4px; }
+  .sub { color: var(--muted); margin: 0 0 24px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 20px; margin-bottom: 22px; }
+  .card h2 { margin: 0 0 4px; font-size: 18px; }
+  .card p.desc { color: var(--muted); margin: 0 0 16px; }
+  .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin: 10px 0; }
+  button, .btn { background: var(--accent); color: #111; border: 0; border-radius: 8px; padding: 9px 14px; font-weight: 600; cursor: pointer; font-size: 14px; }
+  button.ghost { background: transparent; color: var(--text); border: 1px solid var(--line); }
+  button:disabled { opacity: .5; cursor: wait; }
+  input[type=number] { width: 90px; background: #0c0f13; color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 7px; }
+  label.file { border: 1px dashed var(--line); border-radius: 8px; padding: 8px 12px; cursor: pointer; color: var(--muted); }
+  label.file input { display: none; }
+  canvas, video, img.result { max-width: 100%; border-radius: 8px; border: 1px solid var(--line); display: block; }
+  .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin: 14px 0; }
+  .stat { background: #0c0f13; border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; }
+  .stat b { display: block; font-size: 22px; }
+  .stat span { color: var(--muted); font-size: 12px; }
+  .hint { color: var(--muted); font-size: 13px; }
+  .status { color: var(--accent); font-size: 13px; min-height: 18px; }
+  svg.spark { width: 100%; height: 70px; background: #0c0f13; border: 1px solid var(--line); border-radius: 8px; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  td, th { text-align: left; padding: 4px 6px; border-bottom: 1px solid var(--line); }
+  .hidden { display: none; }
+  footer { color: var(--muted); font-size: 12px; text-align: center; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Edge Vision Demo</h1>
+  <p class="sub">Two classical computer-vision pipelines built for factory CCTV on edge CPUs: no GPU, no large models.</p>
+
+  <section class="card">
+    <h2>Task 1 · Real-time conveyor belt counter</h2>
+    <p class="desc">Counts objects crossing a line, measures each object's speed, and measures the belt's own speed from its surface, so it still works when the belt is empty, slowing or stopped.</p>
+    <div class="row">
+      <button id="t1sample">Run on sample clip</button>
+      <span class="hint">or</span>
+      <label class="file">Upload your clip (≤25 s processed)<input type="file" id="t1file" accept="video/*"></label>
+    </div>
+    <div id="t1calib" class="hidden">
+      <p class="hint">Click the 4 corners of the belt area in this order: <b>upstream-left → upstream-right → downstream-right → downstream-left</b> (upstream = where objects come from).</p>
+      <canvas id="t1canvas"></canvas>
+      <div class="row">
+        Belt area width <input type="number" id="t1w" value="40"> cm
+        length <input type="number" id="t1l" value="100"> cm
+        <button class="ghost" id="t1reset">Reset corners</button>
+        <button id="t1run" disabled>Count</button>
+      </div>
+    </div>
+    <div class="status" id="t1status"></div>
+    <div id="t1out" class="hidden">
+      <video id="t1video" controls muted playsinline></video>
+      <div class="stats">
+        <div class="stat"><b id="s_count">–</b><span>objects counted</span></div>
+        <div class="stat"><b id="s_belt">–</b><span>belt speed at end (cm/s)</span></div>
+        <div class="stat"><b id="s_fps">–</b><span>processing FPS (this server)</span></div>
+        <div class="stat"><b id="s_frames">–</b><span>frames processed</span></div>
+      </div>
+      <p class="hint">Belt speed over the clip (cm/s)</p>
+      <svg class="spark" id="t1spark" preserveAspectRatio="none"></svg>
+      <details><summary class="hint">Every count event (time, object id, its speed)</summary><table id="t1events"></table></details>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>Task 2 · Find objects without an object detector</h2>
+    <p class="desc">One-shot classical search: describe the product by its colour histogram and size, back-project it over the photo, split touching items, then accept each region only if it matches the example. No YOLO, no pre-trained model.</p>
+    <div class="row">
+      <button id="t2sample">Run on sample photo</button>
+      <span class="hint">or</span>
+      <label class="file">Upload a photo<input type="file" id="t2file" accept="image/*"></label>
+    </div>
+    <div class="status" id="t2status"></div>
+    <div id="t2out" class="hidden">
+      <div class="stats" id="t2stats"></div>
+      <img class="result" id="t2img" alt="detections">
+    </div>
+  </section>
+  <footer>OpenCV + NumPy only · runs on a laptop CPU or an edge box · this page is a thin wrapper around the same scripts</footer>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+function busy(btns, on){ btns.forEach(b => b.disabled = on); }
+
+// ---------------- task 1
+let vidId = null, img = null, corners = [], scale = 1;
+const cv = $('t1canvas'), ctx = cv.getContext('2d');
+const NAMES = ['upstream-left','upstream-right','downstream-right','downstream-left'];
+function drawCalib(){
+  if(!img) return;
+  ctx.drawImage(img, 0, 0, cv.width, cv.height);
+  ctx.strokeStyle = '#ffb020'; ctx.fillStyle = '#ffb020'; ctx.lineWidth = 2; ctx.font = '13px system-ui';
+  corners.forEach((p,i) => { const x=p[0]*scale, y=p[1]*scale; ctx.beginPath(); ctx.arc(x,y,5,0,7); ctx.fill(); ctx.fillText(NAMES[i], x+7, y-7); });
+  if(corners.length > 1){ ctx.beginPath(); corners.forEach((p,i)=> i?ctx.lineTo(p[0]*scale,p[1]*scale):ctx.moveTo(p[0]*scale,p[1]*scale)); if(corners.length==4) ctx.closePath(); ctx.stroke(); }
+  $('t1run').disabled = corners.length !== 4;
+}
+cv.addEventListener('click', e => {
+  if(corners.length >= 4) return;
+  const r = cv.getBoundingClientRect();
+  const x = (e.clientX - r.left) * (cv.width / r.width) / scale, y = (e.clientY - r.top) * (cv.height / r.height) / scale;
+  corners.push([Math.round(x), Math.round(y)]); drawCalib();
+});
+$('t1reset').onclick = () => { corners = []; drawCalib(); };
+$('t1file').onchange = async e => {
+  const f = e.target.files[0]; if(!f) return;
+  $('t1status').textContent = 'Uploading…'; $('t1out').classList.add('hidden');
+  const fd = new FormData(); fd.append('video', f);
+  const r = await fetch('/api/task1/upload', {method:'POST', body:fd}); const j = await r.json();
+  if(!r.ok){ $('t1status').textContent = j.error; return; }
+  vidId = j.id; corners = [];
+  img = new Image(); img.onload = () => { scale = Math.min(1, 900 / j.width); cv.width = j.width*scale; cv.height = j.height*scale; drawCalib(); };
+  img.src = j.frame; $('t1calib').classList.remove('hidden'); $('t1status').textContent = 'Click the 4 belt corners.';
+};
+function showT1(j){
+  $('t1out').classList.remove('hidden');
+  $('t1video').src = j.video;
+  $('s_count').textContent = j.total_count; $('s_belt').textContent = j.belt_speed_now;
+  $('s_fps').textContent = j.processing_fps; $('s_frames').textContent = j.frames;
+  const v = j.belt_speed_timeline, mx = Math.max(1, ...v), n = v.length;
+  const pts = v.map((y,i) => `${(i/(n-1||1))*100},${70 - (y/mx)*62 - 4}`).join(' ');
+  $('t1spark').setAttribute('viewBox','0 0 100 70');
+  $('t1spark').innerHTML = `<polyline fill="none" stroke="#3ecf8e" stroke-width="1.2" vector-effect="non-scaling-stroke" points="${pts}"/>`;
+  $('t1events').innerHTML = '<tr><th>time (s)</th><th>object</th><th>speed (cm/s)</th></tr>' +
+    j.count_events.map(e => `<tr><td>${e.t}</td><td>#${e.id}</td><td>${e.speed_cm_s}</td></tr>`).join('');
+  $('t1status').textContent = `Done in ${j.wall_seconds}s.`;
+}
+async function runT1(url, body){
+  busy([$('t1run'), $('t1sample')], true); $('t1status').textContent = 'Processing on the server…';
+  try{
+    const r = await fetch(url, {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(body||{})});
+    const j = await r.json(); if(!r.ok) throw new Error(j.error||'failed'); showT1(j);
+  }catch(err){ $('t1status').textContent = 'Error: ' + err.message; }
+  busy([$('t1run'), $('t1sample')], false); $('t1run').disabled = corners.length !== 4;
+}
+$('t1sample').onclick = () => runT1('/api/task1/sample');
+$('t1run').onclick = () => runT1('/api/task1/run', {id: vidId, corners, width_cm: $('t1w').value, length_cm: $('t1l').value});
+
+// ---------------- task 2
+async function runT2(fd){
+  busy([$('t2sample')], true); $('t2status').textContent = 'Searching…';
+  try{
+    const r = await fetch('/api/task2', {method:'POST', body:fd}); const j = await r.json();
+    if(!r.ok) throw new Error(j.error||'failed');
+    $('t2out').classList.remove('hidden'); $('t2img').src = j.image;
+    $('t2stats').innerHTML = Object.entries(j.counts).map(([k,v]) => `<div class="stat"><b>${v}</b><span>${k}s found</span></div>`).join('') +
+      `<div class="stat"><b>${j.processing_ms} ms</b><span>processing time</span></div>`;
+    $('t2status').textContent = `Mode: ${j.mode}.`;
+  }catch(err){ $('t2status').textContent = 'Error: ' + err.message; }
+  busy([$('t2sample')], false);
+}
+$('t2sample').onclick = () => { const fd = new FormData(); fd.append('sample','1'); runT2(fd); };
+$('t2file').onchange = e => { const f = e.target.files[0]; if(!f) return; const fd = new FormData(); fd.append('image', f); runT2(fd); };
+</script>
+</body>
+</html>

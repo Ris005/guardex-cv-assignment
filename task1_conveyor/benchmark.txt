@@ -1,0 +1,7 @@
+seed 7  true 22  counted 22  matched 21  belt MAE 0.62 cm/s
+seed 11  true 17  counted 15  matched 15  belt MAE 0.74 cm/s
+seed 23  true 25  counted 23  matched 23  belt MAE 0.58 cm/s
+seed 31  true 15  counted 14  matched 14  belt MAE 0.66 cm/s
+seed 42  true 27  counted 22  matched 21  belt MAE 0.65 cm/s
+seed 55  true 19  counted 17  matched 17  belt MAE 0.73 cm/s
+seed 64  true 17  counted 15  matched 15  belt MAE 0.65 cm/s

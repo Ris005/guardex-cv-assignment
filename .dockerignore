@@ -1,0 +1,5 @@
+.git
+**/output
+**/__pycache__
+task1_conveyor/samples/seed*
+task2_classical/samples/t*.jpg
