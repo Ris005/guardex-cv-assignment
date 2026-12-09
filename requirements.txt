@@ -1,4 +1,5 @@
-opencv-python-headless>=4.9
-numpy>=1.26
+# Pinned: the benchmark numbers in the README were measured with these versions.
+opencv-python-headless==5.0.0.93
+numpy==2.5.5
 flask>=3.0
 gunicorn>=22.0
